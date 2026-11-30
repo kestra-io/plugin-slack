@@ -15,7 +15,7 @@ public final class SlackProxyService {
         builder.proxy(new Proxy(type, new InetSocketAddress(host, port)));
 
         if (username != null && password != null) {
-            String credential = Credentials.basic(username, password);
+            var credential = Credentials.basic(username, password);
             builder.proxyAuthenticator((route, response) ->
             {
                 // already answered once with credentials: give up instead of looping on a 407

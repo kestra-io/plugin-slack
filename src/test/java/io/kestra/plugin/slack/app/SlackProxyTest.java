@@ -3,7 +3,6 @@ package io.kestra.plugin.slack.app;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ServerSocket;
@@ -87,12 +86,22 @@ class SlackProxyTest {
 
     @Test
     void passwordWithSpecialCharacters() throws Exception {
-        String password = "p:ss@word:@";
+        var password = "p:ss@word:@";
         proxy.expected = Credentials.basic("us:er@x", password);
 
         run(proxyConfig("us:er@x", password));
 
         assertThat(proxy.served).isEqualTo(1);
+    }
+
+    @Test
+    void missingCredentialsMessage() {
+        proxy.expected = Credentials.basic("user", "secret");
+
+        assertThatThrownBy(() -> run(proxyConfig(null, null)))
+            .hasStackTraceContaining("requires authentication (HTTP 407)")
+            .hasStackTraceContaining("set `proxy.username` and `proxy.password`")
+            .satisfies(e -> assertThat(ExceptionUtils.getStackTrace(e)).doesNotContain("check the `proxy.username`"));
     }
 
     @Test
@@ -195,7 +204,7 @@ class SlackProxyTest {
             proxy.expected = Credentials.basic("proxy-user", "proxy-pass");
 
             assertThatThrownBy(() -> run(proxyConfig(null, null)))
-                .hasStackTraceContaining("Proxy authentication failed (HTTP 407)");
+                .hasStackTraceContaining("requires authentication (HTTP 407)");
 
             assertThat(proxy.authHeaders).doesNotContain(Credentials.basic("system-user", "system-pass"));
             assertThat(proxy.authHeaders).isEmpty();
@@ -240,10 +249,7 @@ class SlackProxyTest {
         task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of()));
     }
 
-    /**
-     * Minimal HTTP proxy: answers 407 until the expected Proxy-Authorization is received (if any is expected),
-     * then returns a fake Slack response.
-     */
+    // answers 407 until the expected Proxy-Authorization arrives
     private static class FakeProxy implements AutoCloseable {
         private final ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         private final List<String> authHeaders = new CopyOnWriteArrayList<>();
@@ -252,7 +258,7 @@ class SlackProxyTest {
         volatile int served;
 
         FakeProxy() throws IOException {
-            Thread t = new Thread(this::loop, "fake-proxy");
+            var t = new Thread(this::loop, "fake-proxy");
             t.setDaemon(true);
             t.start();
         }
@@ -263,7 +269,7 @@ class SlackProxyTest {
 
         private void loop() {
             while (!server.isClosed()) {
-                try (Socket socket = server.accept()) {
+                try (var socket = server.accept()) {
                     handle(socket);
                 } catch (IOException ignored) {
                     // closed or client gone
@@ -273,29 +279,29 @@ class SlackProxyTest {
 
         private void handle(Socket socket) throws IOException {
             socket.setSoTimeout(5000);
-            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
-            String line = in.readLine();
+            var in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.ISO_8859_1));
+            var line = in.readLine();
             if (line == null) {
                 return;
             }
             String auth = null;
             int length = 0;
-            List<String> headers = new ArrayList<>();
+            var headers = new ArrayList<String>();
             while ((line = in.readLine()) != null && !line.isEmpty()) {
                 headers.add(line);
             }
-            for (String h : headers) {
-                String lower = h.toLowerCase();
+            for (var h : headers) {
+                var lower = h.toLowerCase();
                 if (lower.startsWith("proxy-authorization:")) {
                     auth = h.substring(h.indexOf(':') + 1).trim();
                 } else if (lower.startsWith("content-length:")) {
                     length = Integer.parseInt(h.substring(h.indexOf(':') + 1).trim());
                 }
             }
-            char[] body = new char[length];
-            int read = 0;
+            var body = new char[length];
+            var read = 0;
             while (read < length) {
-                int n = in.read(body, read, length - read);
+                var n = in.read(body, read, length - read);
                 if (n < 0) {
                     break;
                 }
@@ -306,7 +312,7 @@ class SlackProxyTest {
                 authHeaders.add(auth);
             }
 
-            OutputStream out = socket.getOutputStream();
+            var out = socket.getOutputStream();
             if (expected != null && !expected.equals(auth)) {
                 out.write(
                     ("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"test\"\r\n" +
@@ -314,7 +320,7 @@ class SlackProxyTest {
                 );
             } else {
                 served++;
-                byte[] json = "{\"ok\":true,\"ts\":\"1.1\",\"channel\":\"C1\"}".getBytes(StandardCharsets.UTF_8);
+                var json = "{\"ok\":true,\"ts\":\"1.1\",\"channel\":\"C1\"}".getBytes(StandardCharsets.UTF_8);
                 out.write(
                     ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + json.length +
                         "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1)

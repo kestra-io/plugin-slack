@@ -111,7 +111,9 @@ public abstract class AbstractSlackClientConnection extends Task {
             var builder = SlackHttpClient.buildOkHttpClient(config).newBuilder();
             SlackProxyService.apply(builder, rType, rAddress, rPort, rUsername, rPassword);
 
-            var message = "Proxy authentication failed (HTTP 407) for %s:%d: check the `proxy.username` and `proxy.password` values.".formatted(rAddress, rPort);
+            var message = rUsername == null
+                ? "Proxy %s:%d requires authentication (HTTP 407): set `proxy.username` and `proxy.password`.".formatted(rAddress, rPort)
+                : "Proxy authentication failed (HTTP 407) for %s:%d: check the `proxy.username` and `proxy.password` values.".formatted(rAddress, rPort);
             builder.addInterceptor(chain ->
             {
                 Response response;
