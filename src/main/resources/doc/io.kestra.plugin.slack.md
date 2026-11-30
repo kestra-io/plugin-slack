@@ -8,6 +8,8 @@ Choose between an incoming webhook URL for simple notifications and a Slack App 
 
 **Bot token** (`app.chats.Post` and other app tasks): set the `token` property to a Slack bot token with the `chat:write` scope. Create a Slack app at [api.slack.com/apps](https://api.slack.com/apps).
 
+App tasks accept an optional `proxy` (`type: HTTP|SOCKS`, `address`, `port`, and Basic `username`/`password` via secrets, HTTP only); it overrides JVM/env proxy settings.
+
 Store both in [secrets](https://kestra.io/docs/concepts/secret).
 
 ## Tasks
