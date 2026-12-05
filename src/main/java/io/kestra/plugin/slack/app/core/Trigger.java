@@ -13,9 +13,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.slack.api.app_backend.SlackSignature;
 import com.slack.api.app_backend.events.payload.EventsApiPayload;
 import com.slack.api.bolt.App;
 import com.slack.api.bolt.AppConfig;
+import com.slack.api.bolt.middleware.MiddlewareOps;
 import com.slack.api.bolt.request.Request;
 import com.slack.api.bolt.request.RequestHeaders;
 import com.slack.api.bolt.response.Response;
@@ -145,6 +147,18 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
         if (slackReq != null) {
             App app = app(context, runContext);
 
+            if (!MiddlewareOps.isNoSlackSignatureRequest(slackReq.getRequestType())
+                && !hasValidSignature(slackReq, app.config().getSigningSecret())) {
+                return Mono.just(jsonResponse(HttpResponse.Status.UNAUTHORIZED, "{\"error\":\"invalid request\"}"));
+            }
+
+            try {
+                app.start();
+            } catch (IllegalArgumentException e) {
+                runContext.logger().error("Slack app initialization failed: {}", e.getMessage());
+                return Mono.just(jsonResponse(HttpResponse.Status.INTERNAL_SERVER_ERROR, "{\"error\":\"invalid bot token\"}"));
+            }
+
             try {
                 Response slackResp = app.run(slackReq);
 
@@ -161,6 +175,22 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
         }
 
         return Mono.just(HttpResponse.of(HttpResponse.Status.BAD_REQUEST, "Invalid Request"));
+    }
+
+    private static boolean hasValidSignature(Request<?> request, String signingSecret) {
+        if (signingSecret == null || signingSecret.isBlank()) {
+            return false;
+        }
+
+        return request.isValid(new SlackSignature.Verifier(new SlackSignature.Generator(signingSecret)));
+    }
+
+    private static HttpResponse<String> jsonResponse(HttpResponse.Status status, String body) {
+        return HttpResponse.<String>builder()
+            .status(status)
+            .body(body)
+            .headers(HttpHeaders.of(Map.of("Content-Type", List.of(Response.CONTENT_TYPE_APPLICATION_JSON_UTF8)), (s1, s2) -> true))
+            .build();
     }
 
     private static HttpHeaders httpHeaders(Response response) {
