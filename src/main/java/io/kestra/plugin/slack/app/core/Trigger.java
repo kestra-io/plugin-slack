@@ -146,7 +146,7 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
 
         RunContext runContext = context.webhookService().runContext(context.flow(), this);
 
-        AppConfig appConfig = this.appConfig(runContext);
+        var appConfig = this.appConfig(runContext);
 
         Request<?> slackReq = this.parseRequest(context.request(), appConfig);
 
@@ -159,7 +159,7 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
                 return Mono.just(jsonResponse(HttpResponse.Status.UNAUTHORIZED, "{\"error\":\"invalid request\"}"));
             }
 
-            App app = app(context, runContext, appConfig);
+            var app = app(context, runContext, appConfig);
 
             try {
                 app.start();
@@ -220,12 +220,12 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
     }
 
     private AppConfig appConfig(RunContext runContext) throws IllegalVariableEvaluationException {
-        AppConfig.AppConfigBuilder builder = AppConfig.builder()
+        var builder = AppConfig.builder()
             .singleTeamBotToken(runContext.render(botToken).as(String.class).orElse(null))
             .signingSecret(runContext.render(signingSecret).as(String.class).orElseThrow());
 
         if (methodsEndpointUrlPrefix != null) {
-            SlackConfig slackConfig = new SlackConfig();
+            var slackConfig = new SlackConfig();
             slackConfig.setMethodsEndpointUrlPrefix(methodsEndpointUrlPrefix);
             slackConfig.setStatsEnabled(false);
             builder.slack(Slack.getInstance(slackConfig));
