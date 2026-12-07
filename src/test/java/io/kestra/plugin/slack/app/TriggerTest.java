@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -24,6 +25,7 @@ import io.kestra.core.utils.UriProvider;
 import io.kestra.plugin.core.trigger.AbstractWebhookTrigger;
 import io.kestra.plugin.core.trigger.WebhookContext;
 import io.kestra.plugin.core.trigger.WebhookResponse;
+import io.kestra.plugin.slack.FakeWebhookController;
 import io.kestra.plugin.slack.app.core.Trigger;
 
 import jakarta.inject.Inject;
@@ -34,7 +36,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 
 @KestraTest
-class TriggerTest {
+class TriggerTest extends AbstractSlackClientTest {
     private final String signingSecret = "foo-bar-baz";
     private final SlackSignature.Generator generator = new SlackSignature.Generator(signingSecret);
     private static final String URL_VERIFICATION_BODY = "{\"token\":\"fixed-value\",\"challenge\":\"challenge-value\",\"type\":\"url_verification\"}";
@@ -44,6 +46,11 @@ class TriggerTest {
 
     @Inject
     private WebhookService webhookService;
+
+    @BeforeEach
+    void resetAuthTestCalls() {
+        FakeWebhookController.authTestCalls.set(0);
+    }
 
     private Flow flow(AbstractWebhookTrigger trigger) {
         return TestsUtils
@@ -413,72 +420,108 @@ class TriggerTest {
 
     @Test
     void unsignedRequestWithRefusedBotTokenReturns401() throws Exception {
-        Trigger appTrigger = refusedBotTokenTrigger();
-        Flow flow = flow(appTrigger);
+        var appTrigger = refusedBotTokenTrigger();
+        var flow = flow(appTrigger);
 
-        WebhookContext build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY, Map.of("Content-Type", List.of("application/json")));
+        var build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY, Map.of("Content-Type", List.of("application/json")));
 
-        HttpResponse<?> evaluate = appTrigger.evaluate(build).block();
+        var evaluate = appTrigger.evaluate(build).block();
 
         assertThat(evaluate, is(notNullValue()));
         assertThat(evaluate.getStatus().getCode(), is(401));
         assertThat(evaluate.getBody(), is("{\"error\":\"invalid request\"}"));
+        assertThat(FakeWebhookController.authTestCalls.get(), is(0));
     }
 
     @Test
     void badSignatureWithRefusedBotTokenReturns401() throws Exception {
-        Trigger appTrigger = refusedBotTokenTrigger();
-        Flow flow = flow(appTrigger);
+        var appTrigger = refusedBotTokenTrigger();
+        var flow = flow(appTrigger);
 
-        SlackSignature.Generator otherSigner = new SlackSignature.Generator("another-secret");
-        WebhookContext build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY, signedHeaders(otherSigner, URL_VERIFICATION_BODY));
+        var otherSigner = new SlackSignature.Generator("another-secret");
+        var build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY, signedHeaders(otherSigner, URL_VERIFICATION_BODY));
 
-        HttpResponse<?> evaluate = appTrigger.evaluate(build).block();
+        var evaluate = appTrigger.evaluate(build).block();
 
         assertThat(evaluate, is(notNullValue()));
         assertThat(evaluate.getStatus().getCode(), is(401));
         assertThat(evaluate.getBody(), is("{\"error\":\"invalid request\"}"));
+        assertThat(FakeWebhookController.authTestCalls.get(), is(0));
+    }
+
+    @Test
+    void sslCheckWithRefusedBotTokenReturns200WithoutCallingSlack() throws Exception {
+        var appTrigger = refusedBotTokenTrigger();
+        var flow = flow(appTrigger);
+
+        var build = webhookContext(flow, appTrigger, "ssl_check=1&token=legacy-token", Map.of("Content-Type", List.of("application/x-www-form-urlencoded")));
+
+        var evaluate = appTrigger.evaluate(build).block();
+
+        assertThat(evaluate, is(notNullValue()));
+        assertThat(evaluate.getStatus().getCode(), is(200));
+        assertThat(FakeWebhookController.authTestCalls.get(), is(0));
     }
 
     @Test
     void signedRequestWithRefusedBotTokenReturnsErrorWithoutThrowing() throws Exception {
-        Trigger appTrigger = refusedBotTokenTrigger();
-        Flow flow = flow(appTrigger);
+        var appTrigger = refusedBotTokenTrigger();
+        var flow = flow(appTrigger);
 
-        WebhookContext build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY);
+        var build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY);
 
-        HttpResponse<?> evaluate = appTrigger.evaluate(build).block();
+        var evaluate = appTrigger.evaluate(build).block();
 
         assertThat(evaluate, is(notNullValue()));
         assertThat(evaluate.getStatus().getCode(), is(500));
-        assertThat(evaluate.getBody(), is("{\"error\":\"invalid bot token\"}"));
+        assertThat(evaluate.getBody(), is("{\"error\":\"bot token refused by Slack\"}"));
+        assertThat(FakeWebhookController.authTestCalls.get(), is(1));
+    }
+
+    @Test
+    void signedRequestWithUnreachableSlackReturnsErrorWithoutThrowing() throws Exception {
+        var appTrigger = refusedBotTokenTrigger("http://127.0.0.1:1/");
+        var flow = flow(appTrigger);
+
+        var build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY);
+
+        var evaluate = appTrigger.evaluate(build).block();
+
+        assertThat(evaluate, is(notNullValue()));
+        assertThat(evaluate.getStatus().getCode(), is(500));
+        assertThat(evaluate.getBody(), is("{\"error\":\"slack unreachable\"}"));
     }
 
     @Test
     void blankSigningSecretReturns401() throws Exception {
-        Trigger appTrigger = Trigger.builder()
+        var appTrigger = Trigger.builder()
             .id(IdUtils.create())
             .type(Trigger.class.getName())
             .key("zzzz")
             .signingSecret(Property.ofValue(" "))
             .build();
-        Flow flow = flow(appTrigger);
+        var flow = flow(appTrigger);
 
-        WebhookContext build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY);
+        var build = webhookContext(flow, appTrigger, URL_VERIFICATION_BODY);
 
-        HttpResponse<?> evaluate = appTrigger.evaluate(build).block();
+        var evaluate = appTrigger.evaluate(build).block();
 
         assertThat(evaluate, is(notNullValue()));
         assertThat(evaluate.getStatus().getCode(), is(401));
     }
 
     private Trigger refusedBotTokenTrigger() {
+        return refusedBotTokenTrigger(client("authtestrefused"));
+    }
+
+    private Trigger refusedBotTokenTrigger(String methodsEndpointUrlPrefix) {
         return Trigger.builder()
             .id(IdUtils.create())
             .type(Trigger.class.getName())
             .key("zzzz")
             .botToken(Property.ofValue("not-a-real-token"))
             .signingSecret(Property.ofValue(signingSecret))
+            .methodsEndpointUrlPrefix(methodsEndpointUrlPrefix)
             .build();
     }
 }

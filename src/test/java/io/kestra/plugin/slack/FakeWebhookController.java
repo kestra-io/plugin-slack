@@ -3,6 +3,7 @@ package io.kestra.plugin.slack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import com.slack.api.methods.response.conversations.ConversationsListResponse;
@@ -19,6 +20,7 @@ import static io.kestra.plugin.slack.app.AbstractSlackClientTest.convertToSlack;
 public class FakeWebhookController {
     public static String data;
     public static Map<String, String> headers = new HashMap<>();
+    public static final AtomicInteger authTestCalls = new AtomicInteger();
 
     @Post
     @Consumes({ MediaType.APPLICATION_JSON, MediaType.APPLICATION_FORM_URLENCODED })
@@ -61,6 +63,14 @@ public class FakeWebhookController {
     public HttpResponse<String> postReturning400(@Body String data) {
         FakeWebhookController.data = data;
         return HttpResponse.badRequest("invalid_payload");
+    }
+
+    @Post("/mock/authtestrefused/{method}")
+    @Consumes({ MediaType.ALL })
+    public HttpResponse<?> mockAuthTestRefused(String method) {
+        authTestCalls.incrementAndGet();
+
+        return HttpResponse.ok(Map.of("ok", false, "error", "invalid_auth"));
     }
 
     @Post("/mock/conversationslist/{method}")
