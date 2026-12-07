@@ -13,11 +13,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.slack.api.Slack;
+import com.slack.api.SlackConfig;
+import com.slack.api.app_backend.SlackSignature;
 import com.slack.api.app_backend.events.payload.EventsApiPayload;
 import com.slack.api.bolt.App;
 import com.slack.api.bolt.AppConfig;
 import com.slack.api.bolt.request.Request;
 import com.slack.api.bolt.request.RequestHeaders;
+import com.slack.api.bolt.request.RequestType;
 import com.slack.api.bolt.response.Response;
 import com.slack.api.bolt.util.QueryStringParser;
 import com.slack.api.bolt.util.SlackRequestParser;
@@ -131,6 +135,8 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
     )
     private Property<String> signingSecret;
 
+    protected transient String methodsEndpointUrlPrefix;
+
     @Override
     public Mono<HttpResponse<?>> evaluate(WebhookContext context) throws Exception {
         // Reject path since not expected
@@ -140,10 +146,36 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
 
         RunContext runContext = context.webhookService().runContext(context.flow(), this);
 
-        Request<?> slackReq = this.parseRequest(context.request(), context, runContext);
+        var appConfig = this.appConfig(runContext);
+
+        Request<?> slackReq = this.parseRequest(context.request(), appConfig);
 
         if (slackReq != null) {
-            App app = app(context, runContext);
+            if (slackReq.getRequestType() == RequestType.SSLCheck) {
+                return Mono.just(HttpResponse.of(HttpResponse.Status.OK));
+            }
+
+            if (!hasValidSignature(slackReq, appConfig.getSigningSecret())) {
+                return Mono.just(jsonResponse(HttpResponse.Status.UNAUTHORIZED, "{\"error\":\"invalid request\"}"));
+            }
+
+            var app = app(context, runContext, appConfig);
+
+            try {
+                app.start();
+            } catch (IllegalArgumentException e) {
+                if (e.getMessage() != null && e.getMessage().contains("auth.test error:")) {
+                    runContext.logger().error(
+                        "Slack refused the botToken (%s). Check that the token is a valid bot token for this Slack app and has not been revoked.".formatted(e.getMessage())
+                    );
+                    return Mono.just(jsonResponse(HttpResponse.Status.INTERNAL_SERVER_ERROR, "{\"error\":\"bot token refused by Slack\"}"));
+                }
+
+                runContext.logger().error(
+                    "Could not reach Slack to verify the botToken (%s). Check that the Kestra server can reach slack.com, including any proxy or firewall in between.".formatted(e.getMessage())
+                );
+                return Mono.just(jsonResponse(HttpResponse.Status.INTERNAL_SERVER_ERROR, "{\"error\":\"slack unreachable\"}"));
+            }
 
             try {
                 Response slackResp = app.run(slackReq);
@@ -163,6 +195,22 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
         return Mono.just(HttpResponse.of(HttpResponse.Status.BAD_REQUEST, "Invalid Request"));
     }
 
+    private static boolean hasValidSignature(Request<?> request, String signingSecret) {
+        if (signingSecret == null || signingSecret.isBlank()) {
+            return false;
+        }
+
+        return request.isValid(new SlackSignature.Verifier(new SlackSignature.Generator(signingSecret)));
+    }
+
+    private static HttpResponse<String> jsonResponse(HttpResponse.Status status, String body) {
+        return HttpResponse.<String>builder()
+            .status(status)
+            .body(body)
+            .headers(HttpHeaders.of(Map.of("Content-Type", List.of(Response.CONTENT_TYPE_APPLICATION_JSON_UTF8)), (s1, s2) -> true))
+            .build();
+    }
+
     private static HttpHeaders httpHeaders(Response response) {
         Map<String, List<String>> headers = new HashMap<>();
         headers.put("Content-Type", List.of(response.getContentType()));
@@ -171,11 +219,19 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
         return HttpHeaders.of(headers, (s1, s2) -> true);
     }
 
-    private AppConfig appConfig(WebhookContext context, RunContext runContext) throws IllegalVariableEvaluationException {
-        return AppConfig.builder()
+    private AppConfig appConfig(RunContext runContext) throws IllegalVariableEvaluationException {
+        var builder = AppConfig.builder()
             .singleTeamBotToken(runContext.render(botToken).as(String.class).orElse(null))
-            .signingSecret(runContext.render(signingSecret).as(String.class).orElseThrow())
-            .build();
+            .signingSecret(runContext.render(signingSecret).as(String.class).orElseThrow());
+
+        if (methodsEndpointUrlPrefix != null) {
+            var slackConfig = new SlackConfig();
+            slackConfig.setMethodsEndpointUrlPrefix(methodsEndpointUrlPrefix);
+            slackConfig.setStatsEnabled(false);
+            builder.slack(Slack.getInstance(slackConfig));
+        }
+
+        return builder.build();
     }
 
     private com.slack.api.bolt.response.Response createExecution(WebhookContext context, RunContext runContext, EventsApiPayload<?> eventsApiPayload,
@@ -266,8 +322,8 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
         }
     }
 
-    private Request<?> parseRequest(HttpRequest request, WebhookContext context, RunContext runContext) throws IllegalVariableEvaluationException {
-        var requestParser = new SlackRequestParser(this.appConfig(context, runContext));
+    private Request<?> parseRequest(HttpRequest request, AppConfig appConfig) throws IllegalVariableEvaluationException {
+        var requestParser = new SlackRequestParser(appConfig);
 
         RequestHeaders headers = new RequestHeaders(request.getHeaders().map());
 
@@ -315,10 +371,10 @@ public class Trigger extends AbstractWebhookTrigger implements TriggerOutput<Tri
     }
 
     @SuppressWarnings("deprecation")
-    private App app(WebhookContext context, RunContext runContext) throws IllegalVariableEvaluationException {
+    private App app(WebhookContext context, RunContext runContext, AppConfig appConfig) {
         App app = App.builder()
             .status(App.Status.Stopped)
-            .appConfig(this.appConfig(context, runContext))
+            .appConfig(appConfig)
             .build();
 
         app
