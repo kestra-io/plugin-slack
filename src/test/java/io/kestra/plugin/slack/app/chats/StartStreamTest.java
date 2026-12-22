@@ -35,7 +35,7 @@ public class StartStreamTest extends AbstractSlackClientTest {
         task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of()));
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Starting%20stream%20message");
+        assertThat(receivedForm()).contains("markdown_text=Starting stream message");
     }
 
     @Test
@@ -53,7 +53,7 @@ public class StartStreamTest extends AbstractSlackClientTest {
         task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of()));
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Stream%20in%20thread");
+        assertThat(receivedForm()).contains("markdown_text=Stream in thread");
         assertThat(FakeWebhookController.data).contains("thread_ts=1234567890.123456");
     }
 
@@ -72,7 +72,7 @@ public class StartStreamTest extends AbstractSlackClientTest {
         task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of()));
 
         assertThat(FakeWebhookController.data).contains("channel=%40user");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Direct%20message%20stream");
+        assertThat(receivedForm()).contains("markdown_text=Direct message stream");
         assertThat(FakeWebhookController.data).contains("recipient_user_id=U1234567890");
     }
 }

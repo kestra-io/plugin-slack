@@ -1,9 +1,9 @@
-{%- macro title(link, execution) -%}
+{%- macro title(link, exec) -%}
 *
 {%- if link is defined -%}
-<{{link}}|[{{execution.namespace}}] {{execution.flowId}} ➛ {{execution.state.current}}>
+<{{link}}|[{{exec.namespace}}] {{exec.flowId}} ➛ {{exec.state.current}}>
 {%- else -%}
-[{{execution.namespace}}] {{execution.flowId}} ➛ {{execution.state.current}}
+[{{exec.namespace}}] {{exec.flowId}} ➛ {{exec.state.current}}
 {%- endif -%}
 *
 {%- endmacro -%}

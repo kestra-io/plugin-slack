@@ -37,6 +37,6 @@ public class SetPurposeTest extends AbstractSlackClientTest {
 
         assertThat(output).isNotNull();
         assertThat(FakeWebhookController.data).contains("channel=C1234567890");
-        assertThat(FakeWebhookController.data).contains("purpose=New%20channel%20purpose");
+        assertThat(receivedForm()).contains("purpose=New channel purpose");
     }
 }
