@@ -1,5 +1,7 @@
 package io.kestra.plugin.slack.app;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterAll;
@@ -59,6 +61,11 @@ public class AbstractSlackClientTest {
 
     protected String client(String path) {
         return embeddedServer.getURI() + "/webhook-unit-test/mock/" + (path != null ? path + "/" : "");
+    }
+
+    // OkHttp 4 and 5 encode spaces differently (%20 or +), so form bodies are compared decoded.
+    protected static String receivedForm() {
+        return URLDecoder.decode(FakeWebhookController.data, StandardCharsets.UTF_8);
     }
 
     public static Map<String, Object> convertToSlack(Object obj) {

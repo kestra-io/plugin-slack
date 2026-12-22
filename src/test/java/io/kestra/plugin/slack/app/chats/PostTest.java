@@ -34,7 +34,7 @@ public class PostTest extends AbstractSlackClientTest {
 
         task.run(TestsUtils.mockRunContext(runContextFactory, task, Map.of()));
 
-        assertThat(FakeWebhookController.data)
-            .contains("channel=%40channel&text=A%20message%20*with%20some%20bold%20text*&link_names=0&mrkdwn=1&unfurl_links=0&unfurl_media=0&reply_broadcast=0");
+        assertThat(receivedForm())
+            .contains("channel=@channel&text=A message *with some bold text*&link_names=0&mrkdwn=1&unfurl_links=0&unfurl_media=0&reply_broadcast=0");
     }
 }

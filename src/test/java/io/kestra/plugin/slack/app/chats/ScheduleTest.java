@@ -38,6 +38,6 @@ public class ScheduleTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%40channel");
         assertThat(FakeWebhookController.data).contains("post_at=1609459200");
-        assertThat(FakeWebhookController.data).contains("text=Scheduled%20message%20*with%20some%20bold%20text*");
+        assertThat(receivedForm()).contains("text=Scheduled message *with some bold text*");
     }
 }

@@ -38,6 +38,6 @@ public class UpdateTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%40channel");
         assertThat(FakeWebhookController.data).contains("ts=1234567890.123456");
-        assertThat(FakeWebhookController.data).contains("text=Updated%20message%20*with%20some%20bold%20text*");
+        assertThat(receivedForm()).contains("text=Updated message *with some bold text*");
     }
 }

@@ -37,7 +37,7 @@ public class AppendStreamTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
         assertThat(FakeWebhookController.data).contains("ts=1234567890.123456");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Appending%20more%20content");
+        assertThat(receivedForm()).contains("markdown_text=Appending more content");
     }
 
     @Test
@@ -56,6 +56,6 @@ public class AppendStreamTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
         assertThat(FakeWebhookController.data).contains("ts=1234567890.123456");
-        assertThat(FakeWebhookController.data).contains("markdown_text=%0ANew%20line%20content");
+        assertThat(receivedForm()).contains("markdown_text=\nNew line content");
     }
 }
