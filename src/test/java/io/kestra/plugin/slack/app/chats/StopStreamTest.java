@@ -37,7 +37,7 @@ public class StopStreamTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
         assertThat(FakeWebhookController.data).contains("ts=1234567890.123456");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Stream%20completed");
+        assertThat(receivedForm()).contains("markdown_text=Stream completed");
     }
 
     @Test
@@ -67,7 +67,7 @@ public class StopStreamTest extends AbstractSlackClientTest {
 
         assertThat(FakeWebhookController.data).contains("channel=%23general");
         assertThat(FakeWebhookController.data).contains("ts=1234567890.123456");
-        assertThat(FakeWebhookController.data).contains("markdown_text=Final%20message");
+        assertThat(receivedForm()).contains("markdown_text=Final message");
         assertThat(FakeWebhookController.data).contains("blocks=");
     }
 

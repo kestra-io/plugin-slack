@@ -37,6 +37,6 @@ public class SetTopicTest extends AbstractSlackClientTest {
 
         assertThat(output).isNotNull();
         assertThat(FakeWebhookController.data).contains("channel=C1234567890");
-        assertThat(FakeWebhookController.data).contains("topic=New%20channel%20topic");
+        assertThat(receivedForm()).contains("topic=New channel topic");
     }
 }
